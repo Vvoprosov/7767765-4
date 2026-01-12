@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Courses</title>
+
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+<style>
+html, body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    background: #f4f5f7;
+    overflow-x: hidden;
+}
+
+/* PRELOADER */
+#preloader { position: fixed; inset:0; background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:9999; transition:opacity .8s;}
+#preloader.hide { opacity:0; pointer-events:none;}
+.preloader-photo{width:80px;height:80px;border-radius:50%;margin-bottom:15px;opacity:0;animation:fadeIn 1.2s forwards;}
+@keyframes fadeIn{to{opacity:1;}}
+.loader{width:42px;height:42px;border:5px solid #ddd;border-top-color:#000;border-radius:50%;animation:spin 1s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* SCREENS */
+.screen {position:absolute; inset:0; padding:20px; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; transform:translateX(100%); transition:.45s ease;}
+.screen.active{transform:translateX(0);}
+.screen.left{transform:translateX(-100%);}
+
+/* HEADER */
+.header{text-align:center;font-weight:800;font-size:22px;margin:30px 0 20px 0;width:100%;position:relative;}
+.header .arrow{position:absolute;font-size:22px;cursor:pointer;top:50%;transform:translateY(-50%);}
+#screen1 .arrow{right:0;}
+#screen2 .arrow{left:0;}
+
+/* CONTENT */
+.content{text-align:center;width:100%;}
+.button-grid{display:flex; flex-wrap:wrap; justify-content:flex-start; gap:10px; margin-top:30px;}
+.button-grid button{flex:1 1 calc(20% - 10px); padding:12px; border-radius:10px; border:none; font-weight:600; background:#000; color:#fff; cursor:pointer; min-width:60px;}
+@media(max-width:480px){.button-grid button{flex:1 1 calc(50% - 10px);}}
+
+/* COMMENT BUTTON */
+.comment-fab{position:fixed; bottom:14px; left:50%; transform:translateX(-50%); width:52px;height:52px; border-radius:50%; background:#fff; box-shadow:0 6px 18px rgba(0,0,0,.25); display:flex; align-items:center; justify-content:center; font-size:22px; cursor:pointer; z-index:1000;}
+
+/* COMMENT BOX */
+.comment-box{position:fixed; bottom:80px; left:50%; transform:translateX(-50%); width:92%; max-width:420px; background:#fff; border-radius:16px; padding:16px; box-shadow:0 12px 30px rgba(0,0,0,.3); display:none; z-index:1001;}
+.comment-box.show{display:block; animation:up .3s ease;}
+@keyframes up{from{opacity:0; transform:translate(-50%,20px);}}
+.comment-header{display:flex; justify-content:space-between; font-weight:700;}
+.comment-header span{cursor:pointer;}
+.comment-box textarea{width:100%; height:90px; margin-top:10px; border-radius:10px; padding:10px; border:1px solid #ccc;}
+.comment-box button{width:100%; margin-top:10px; padding:12px; border-radius:10px; background:#000; color:#fff; border:none; font-weight:600;}
+#mediaName, #sendStatus{margin-top:6px; font-size:14px; text-align:center;}
+
+/* POPUP CONTENT */
+.popup {
+    position:fixed; inset:0; background:rgba(0,0,0,.4); display:none; align-items:center; justify-content:center; z-index:1002;
+}
+.popup-content{
+    background:#fff; padding:20px; border-radius:16px; max-width:400px; width:90%; text-align:center; position:relative;
+}
+.popup-content .close-popup{
+    position:absolute; top:10px; right:10px; font-size:20px; cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<!-- PRELOADER -->
+<div id="preloader">
+    <img class="preloader-photo" src="https://i.imgur.com/4M34hi2.png">
+    <div class="loader"></div>
+</div>
+
+<!-- SCREEN 1 -->
+<div class="screen active" id="screen1">
+    <div class="header">
+        курс Python
+        <div class="arrow" onclick="goNext()">➜</div>
+    </div>
+    <div class="content">
+        <div class="button-grid" id="pythonButtons"></div>
+    </div>
+</div>
+
+<!-- SCREEN 2 -->
+<div class="screen" id="screen2">
+    <div class="header">
+        <div class="arrow" onclick="goBack()">←</div>
+        курс по C++
+    </div>
+    <div class="content">
+        <div class="button-grid" id="cppButtons"></div>
+    </div>
+</div>
+
+<!-- POPUP -->
+<div class="popup" id="popup">
+    <div class="popup-content">
+        <span class="close-popup" id="closePopup">✕</span>
+        <p id="popupText"></p>
+    </div>
+</div>
+
+<!-- COMMENT FAB -->
+<div class="comment-fab" id="openComment">💬</div>
+
+<!-- COMMENT BOX -->
+<div class="comment-box" id="commentBox">
+    <div class="comment-header">Коментар <span id="closeComment">✕</span></div>
+    <textarea id="commentText" placeholder="Напиши повідомлення..."></textarea>
+    <button onclick="mediaInput.click()">Додати медіа</button>
+    <input type="file" id="mediaInput" style="display:none">
+    <div id="mediaName"></div>
+    <button id="sendBtn">Відправити</button>
+    <div id="sendStatus"></div>
+</div>
+
+<script>
+/* TELEGRAM */
+const tg = Telegram.WebApp;
+tg.expand();
+const user = tg.initDataUnsafe?.user;
+const USER_ID = user?.id || "невідомо";
+const USERNAME = user?.username || "без username";
+
+/* BOT */
+const BOT_TOKEN = "8428011492:AAE2YkAmWKm0LaXUoIZj9Ei7yvGTms-nWPQ";
+const CHAT_ID = "7817496595";
+
+/* PRELOADER */
+setTimeout(()=>preloader.classList.add("hide"),2000);
+
+/* NAV */
+function goNext(){screen1.classList.remove("active"); screen1.classList.add("left"); screen2.classList.add("active");}
+function goBack(){screen2.classList.remove("active"); screen1.classList.remove("left"); screen1.classList.add("active");}
+
+/* COMMENT */
+openComment.onclick = ()=>commentBox.classList.add("show");
+closeComment.onclick = ()=>commentBox.classList.remove("show");
+mediaInput.onchange = ()=>{mediaName.textContent = mediaInput.files[0]? "📎 "+mediaInput.files[0].name:"";};
+sendBtn.onclick = async ()=>{
+    sendStatus.textContent="";
+    const text = commentText.value.trim();
+    const file = mediaInput.files[0];
+    const caption = `📨 КОМЕНТАР\n👤 @${USERNAME}\n🆔 ${USER_ID}\n💬 ${text||"(без тексту)"}`;
+    try{
+        if(file){
+            const form = new FormData();
+            form.append("chat_id", CHAT_ID);
+            form.append("caption", caption.slice(0,1024));
+            if(file.type.startsWith("image/")) form.append("photo",file), await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`,{method:"POST",body:form});
+            else if(file.type.startsWith("video/")) form.append("video",file), await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendVideo`,{method:"POST",body:form});
+            else form.append("document",file), await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendDocument`,{method:"POST",body:form});
+        }else{
+            await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,{method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({chat_id:CHAT_ID,text:caption})});
+        }
+        sendStatus.textContent="✔ Відправлено";
+        commentText.value=""; mediaInput.value=""; mediaName.textContent="";
+    }catch{ sendStatus.textContent="✖ Помилка";}
+};
+
+/* ДОДАЄМО КНОПКИ ДИНАМІЧНО */
+function addButton(containerId,text){
+    const container=document.getElementById(containerId);
+    const btn=document.createElement("button");
+    btn.textContent=text;
+    btn.onclick=()=>showPopup(text);
+    container.appendChild(btn);
+}
+
+// Python кнопки
+["Вступ до Python","Змінні та типи","Умови та цикли","Функції","Списки"].forEach(t=>addButton("pythonButtons",t));
+// C++ кнопки
+["Вступ до C++","Змінні та типи","Умови та цикли","Функції","Масиви"].forEach(t=>addButton("cppButtons",t));
+
+/* POPUP */
+function showPopup(text){
+    popupText.textContent=text;
+    popup.style.display="flex";
+}
+closePopup.onclick=()=>{popup.style.display="none";};
+
+</script>
+</body>
+</html>
